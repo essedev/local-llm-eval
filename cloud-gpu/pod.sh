@@ -12,7 +12,7 @@
 #   ./pod.sh attendi           attende che vLLM risponda su /v1/models
 #   ./pod.sh stato             stato, costo maturato, saldo residuo
 #   ./pod.sh url               esporta VLLM_URL per i bench
-#   ./pod.sh log               dove leggere i log, e cosa si vede da fuori
+#   ./pod.sh log [n]           ultime n righe di stderr di vLLM, servite dal container
 #   ./pod.sh spegni            TERMINA il pod. Sempre, a fine sessione.
 #
 # Varianti (una per cella dell'esperimento, mai due configurazioni sullo stesso pod):
@@ -32,43 +32,13 @@ H=(-H "Authorization: Bearer $RUNPOD_API_KEY" -H "Content-Type: application/json
 GPU="${GPU:-NVIDIA GeForce RTX 5090}"
 CLOUD="${CLOUD:-COMMUNITY}"      # SECURE costa il 40% in piu' a parita' di scheda
 DISCO_GB="${DISCO_GB:-60}"       # i pesi NVFP4 pesano ~15 GB, FP8 ~28 GB
-CTX="${CTX:-262144}"             # contesto nativo del modello
+CTX="${CTX:-65536}"              # il tetto vero della 5090 e' ~132k: vedi README, capienza
 IMG="${IMG:-vllm/vllm-openai:latest}"
+# Modalità con cui pi parla al pod: deve essere la stessa delle run locali,
+# altrimenti il confronto M5/GPU misura due configurazioni invece di due macchine.
+THINKING="${THINKING:-no-thinking}"   # no-thinking | thinking
 
 # ---------------------------------------------------------------- le varianti
-
-# Flag comuni a tutte le varianti.
-#   --reasoning-parser qwen3    separa il ragionamento dal contenuto: senza,
-#                               il thinking finisce dentro content e falsa i token/s
-#   --tool-call-parser qwen3_coder + --enable-auto-tool-choice
-#                               obbligatori per il tool calling. Col parser sbagliato
-#                               vLLM restituisce tool_calls: null e content pieno di
-#                               markup: nessun errore HTTP, applicazione muta.
-comuni() {
-  cat <<EOF
-"--tensor-parallel-size","1",
-"--max-model-len","$CTX",
-"--kv-cache-dtype","fp8",
-"--reasoning-parser","qwen3",
-"--enable-auto-tool-choice",
-"--tool-call-parser","qwen3_coder",
-"--host","0.0.0.0","--port","8000"
-EOF
-}
-
-start_cmd() {
-  case "$1" in
-  nvfp4)
-    echo "[\"--model\",\"Inferact/Qwen3.8-27B-NVFP4\",$(comuni)]" ;;
-  nvfp4-mtp)
-    echo "[\"--model\",\"Inferact/Qwen3.8-27B-NVFP4\",\"--speculative-config\",\
-\"{\\\"method\\\":\\\"mtp\\\",\\\"num_speculative_tokens\\\":3}\",$(comuni)]" ;;
-  fp8)
-    echo "[\"--model\",\"Qwen/Qwen3.8-27B-FP8\",$(comuni)]" ;;
-  *)
-    echo "variante sconosciuta: $1 (nvfp4 | nvfp4-mtp | fp8)" >&2; exit 1 ;;
-  esac
-}
 
 salva_pod_id() {
   # POD_ID vive in .env.local accanto alla chiave: i bench lo leggono da li'.
@@ -94,20 +64,11 @@ crea)
     echo "Un pod per cella: termina quello prima ('./pod.sh spegni')." >&2
     exit 1
   fi
-  CMD="$(start_cmd "$VAR")"
+  PAYLOAD="$(python3 "$QUI/payload.py" "$VAR" "$GPU" "$CLOUD" "$DISCO_GB" "$CTX" "$IMG")" || exit 1
   echo "GPU      : $GPU ($CLOUD)"
   echo "variante : $VAR"
   echo "contesto : $CTX"
-  RISP=$(curl -s -X POST "${H[@]}" "$API/pods" -d "{
-    \"name\": \"qwen38-27b-$VAR\",
-    \"imageName\": \"$IMG\",
-    \"cloudType\": \"$CLOUD\", \"computeType\": \"GPU\",
-    \"gpuTypeIds\": [\"$GPU\"], \"gpuCount\": 1,
-    \"containerDiskInGb\": $DISCO_GB, \"volumeInGb\": 0,
-    \"ports\": [\"8000/http\"],
-    \"dockerEntrypoint\": [\"python3\",\"-m\",\"vllm.entrypoints.openai.api_server\"],
-    \"dockerStartCmd\": $CMD
-  }")
+  RISP=$(curl -s -X POST "${H[@]}" "$API/pods" -d "$PAYLOAD")
   ID=$(echo "$RISP" | python3 -c "import sys,json;print(json.load(sys.stdin).get('id',''))" 2>/dev/null || true)
   if [ -z "$ID" ]; then
     echo "creazione fallita:" >&2; echo "$RISP" >&2; exit 1
@@ -125,8 +86,20 @@ attendi)
     COD=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 "$URL/v1/models" || echo 000)
     if [ "$COD" = "200" ]; then
       echo ""; echo "pronto dopo ~$((i*20))s"
-      curl -s "$URL/v1/models" | python3 -c "import sys,json;print('modello servito:',json.load(sys.stdin)['data'][0]['id'])"
+      # Il profilo pi si genera qui e non alla creazione: id del modello e contesto
+      # effettivo li dichiara il server, e prima che risponda non esistono.
+      python3 "$QUI/pi-profilo.py" "$URL" "$THINKING"
+      echo ""
+      echo "Ora: eval \"\$($0 url)\"  poi  pi --provider vllm-pod --model <id>"
       exit 0
+    fi
+    # Un crash in loop e' indistinguibile dall'attesa se si guarda solo il codice
+    # HTTP: senza questo controllo si aspettano 30 minuti pagando, per niente.
+    if curl -s --max-time 15 "https://$POD_ID-8001.proxy.runpod.net/vllm.log" 2>/dev/null \
+         | grep -q "vLLM uscito con codice"; then
+      echo ""; echo "vLLM e' uscito. Ultime righe:"; echo ""
+      "$0" log 40
+      exit 2
     fi
     printf "\r  %3ds  HTTP %s" $((i*20)) "$COD"
     sleep 20
@@ -163,30 +136,31 @@ except Exception:
 url)
   esigi_pod
   echo "export VLLM_URL=https://$POD_ID-8000.proxy.runpod.net"
+  # PI_CODING_AGENT_DIR tiene pi lontano da ~/.pi/agent: niente estensioni, niente
+  # skill, niente settings personali dentro la misura. PI_OFFLINE evita che pi
+  # aggiorni il catalogo modelli a metà round cambiando i parametri sotto i piedi.
+  echo "export PI_CODING_AGENT_DIR=$QUI/pi-profilo"
+  echo "export PI_OFFLINE=1"
   ;;
 
 log)
   esigi_pod
-  # RunPod non espone i log dei pod: nessun endpoint REST, e l'introspection
-  # GraphQL e' disabilitata sul loro Apollo. L'unico posto dove si leggono e' la
-  # console. Qui si stampa dove guardare piu' cio' che si puo' sapere da fuori.
-  echo "log del container: https://console.runpod.io/pods/$POD_ID"
-  echo ""
-  echo "Dall'esterno si vede solo questo:"
+  N="${2:-60}"
+  # L'API RunPod non espone i log dei pod. Il container li serve da solo su 8001
+  # (vedi payload.py) e non esce mai, cosi' un crash resta leggibile invece di
+  # sparire con il container che Docker fa ripartire da capo.
   COD=$(curl -s -o /dev/null -w "%{http_code}" --max-time 25 \
-    "https://$POD_ID-8000.proxy.runpod.net/v1/models" || echo 000)
-  echo "  HTTP $COD su /v1/models"
-  case "$COD" in
-    200) echo "  vLLM serve. Tutto a posto." ;;
-    404) echo "  Il proxy risponde ma vLLM non ha ancora registrato le rotte:" \
-              "sta scaricando i pesi o costruendo i CUDA graph. Normale fino a ~12 minuti." ;;
-    502|503) echo "  Il container e' partito ma la porta 8000 non ascolta ancora." ;;
-    000) echo "  Nessuna risposta dal proxy: il pod potrebbe non essere ancora acceso." ;;
-    *) echo "  Codice inatteso: guarda la console." ;;
-  esac
+    "https://$POD_ID-8001.proxy.runpod.net/vllm.log" || echo 000)
+  if [ "$COD" = "200" ]; then
+    curl -s --max-time 60 "https://$POD_ID-8001.proxy.runpod.net/vllm.log" | tail -n "$N"
+  else
+    echo "server dei log non raggiungibile (HTTP $COD): il container non e' ancora partito."
+    echo "console: https://console.runpod.io/pods/$POD_ID"
+  fi
   echo ""
-  echo "Se resta cosi' oltre i 15 minuti, il sospetto e' un OOM in fase di allocazione"
-  echo "della KV cache: riprova con un contesto piu' corto, es. CTX=131072 ./pod.sh crea nvfp4"
+  echo "-- endpoint vLLM:"
+  curl -s -o /dev/null -w "   HTTP %{http_code} su /v1/models\n" --max-time 25 \
+    "https://$POD_ID-8000.proxy.runpod.net/v1/models" || true
   ;;
 
 spegni)
@@ -202,5 +176,5 @@ spegni)
     | python3 -c "import sys,json;print('saldo residuo:',round(json.load(sys.stdin)['data']['myself']['clientBalance'],2),'USD')"
   ;;
 
-*) echo "uso: $0 {crea [nvfp4|nvfp4-mtp|fp8]|attendi|stato|url|log|spegni}"; exit 1 ;;
+*) echo "uso: $0 {crea [nvfp4|nvfp4-mtp|fp8]|attendi|stato|url|log [n]|spegni}"; exit 1 ;;
 esac
