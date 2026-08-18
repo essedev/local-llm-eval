@@ -69,10 +69,40 @@ I primi due hanno un termine di paragone diretto sul Mac, e usano lo stesso prom
 | `quality.py` | Cinque task veri (backend su SPEC, aritmetica di costo, lettura di codice, prosa tecnica italiana) con e senza ragionamento. Output integrali salvati | - |
 | `longctx.py` | Fin dove arriva il contesto sulla scheda, e se il modello ci legge dentro davvero (un fatto inventato inserito a meta' prompt) | ipotesi aperta in `PREFILL-2026-08-17.md` |
 | `ramp.py` | Rampa di concorrenza: quante sessioni stanno su una scheda prima che il primo token diventi inaccettabile | non misurabile in locale, `mlx_lm.server` serve una richiesta per volta |
+| `thinking.py` | Cosa costa il ragionamento e cosa arriva al client mentre pensa. Isola l'effetto di `reasoning_effort` | - |
+| `equivalenza.py` | Confronta gli output byte a byte fra due pod, per sapere se cambiare configurazione cambia il risultato | verifica lasciata aperta in `throughput/MTP-2026-08-17.md` |
 
 I controlli automatici di `quality.py` sono deboli di proposito: fanno emergere il
 fallimento grosso. **Il giudizio resta nella lettura degli output integrali**, come per
 lo scoring manuale del resto del repo.
+
+## pi contro il pod
+
+I bench in `bench/` parlano con vLLM in diretta. Per far girare il task booktrack sul
+modello del pod serve invece l'agent, e `./pod.sh attendi` gli prepara la configurazione
+da sé: legge id del modello e contesto effettivo da `/v1/models` e scrive
+`pi-profilo/models.json`. L'id lo dichiara il server perché è l'unico che lo sa davvero,
+e un id sbagliato produce un 404 che sembra un problema di rete.
+
+```bash
+eval "$(./pod.sh url)"     # VLLM_URL + PI_CODING_AGENT_DIR + PI_OFFLINE
+pi --list-models           # deve elencare solo vllm-pod: se ne vedi altri, la dir è sbagliata
+pi -p --provider vllm-pod --model "Inferact/Qwen3.8-27B-NVFP4" "..."
+```
+
+`PI_CODING_AGENT_DIR` tiene pi lontano da `~/.pi/agent`: nel profilo non ci sono estensioni,
+skill né settings personali, quindi l'harness della misura è un file di questo repo invece
+dello stato del laptop. È la stessa ragione per cui `scripts/run-local-*.sh` passa
+`--no-extensions --no-skills --no-prompt-templates --no-context-files`.
+
+Il sampling è fissato ai valori raccomandati dalla model card, uno per modalità
+(no-thinking: `temperature 0.7`, `top_p 0.80`, `top_k 20`, `presence_penalty 1.5`). Senza
+fissarlo si eredita il default del server, che su vLLM non è quello di LM Studio: il
+confronto M5 contro GPU misurerebbe due configurazioni invece di due macchine.
+
+Il profilo generato non si versiona, contiene il POD_ID e vive quanto il pod. Quando lanci
+una run, copialo nella sandbox accanto a `SPEC-snapshot.md`: senza, fra un mese non sai più
+con quale temperatura è stato prodotto quel codice.
 
 ## Come si rifa'
 
@@ -95,7 +125,16 @@ Varianti: `nvfp4` (riferimento), `nvfp4-mtp` (con la testa MTP in speculative de
 3 token di draft), `fp8` (checkpoint ufficiale Qwen, 28 GB di pesi: **richiede una scheda
 da 48 GB**, quindi non la PRO 4500).
 
-Sovrascrivibili da ambiente senza toccare gli script: `GPU`, `CLOUD`, `CTX`, `DISCO_GB`, `IMG`.
+Sovrascrivibili da ambiente senza toccare gli script: `GPU`, `CLOUD`, `CTX`, `DISCO_GB`, `IMG`, `THINKING`.
+
+## Risultati
+
+`results/RISULTATI-2026-08-18.md` e' la lettura; i CSV e i markdown accanto sono i dati
+grezzi, un file per giro, mai sovrascritti.
+
+In sintesi, RTX 5090 a 0,69 $/h contro M5 32 GB sullo stesso modello a 4 bit:
+**decode 61,3 tok/s (7,7x), 113,4 con MTP (14,2x), prefill 7.732 tok/s (36,1x)**,
+16 sessioni concorrenti sotto i 2 secondi di primo token.
 
 ## Gotcha
 
@@ -115,5 +154,21 @@ Sovrascrivibili da ambiente senza toccare gli script: `GPU`, `CLOUD`, `CTX`, `DI
   i 15 minuti il sospetto e' un OOM allocando la KV cache: si riprova con `CTX=131072`.
 - **La chiave sta solo in `.env.local`**, coperta da `.gitignore` insieme a `POD_ID`.
   Mai committarla, mai stamparla nei log dei bench.
+- **L'endpoint del pod è pubblico.** `https://<id>-8000.proxy.runpod.net` non chiede
+  autenticazione e vLLM parte senza `--api-key`: chi conosce il POD_ID usa la tua GPU a
+  tue spese. Per un pod che vive due ore è un rischio accettato, non un rischio assente.
+- **La modalità thinking deve combaciare con le run locali.** Il pod parte con
+  `--reasoning-parser qwen3`, quindi il thinking è acceso di suo; il profilo pi lo spegne
+  dal chat template, come le run su MLX fanno con `--chat-template-args`. Per l'altra
+  modalità: `THINKING=thinking ./pod.sh attendi`.
 - **Il saldo e' prepagato e finito.** `./pod.sh stato` lo mostra a ogni chiamata insieme
   ai dollari maturati dal pod acceso.
+- **Il ragionamento vuole `reasoning_effort` esplicito.** Col default Qwen3.8-27B non
+  converge sui task brevi: supera i 32.000 token senza produrre risposta e il proxy
+  chiude in HTTP 524. Con `low` o `medium` chiude in ~3.000 token.
+- **Un pod puo' morire per colpa dell'host.** `CUDA unknown error` due secondi dopo
+  l'avvio, senza che la configurazione sia cambiata: e' il community cloud, si ricrea il
+  pod e se ne prende un altro.
+- **La shell qui e' zsh, non bash.** Una stringa di flag in variabile non si spezza in
+  argomenti (`uv run quality.py $cfg` passa un argomento solo), e il bench non fallisce:
+  prosegue coi default. Si usano argomenti espliciti o un array.

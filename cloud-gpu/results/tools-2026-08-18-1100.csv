@@ -1,0 +1,6 @@
+prova,esito,dettaglio
+1. tool_calls popolato,ok,
+2. argomenti JSON validi e completi,ok,"cerca_libro({""titolo"": ""Il nome della rosa""})"
+3. usa il risultato del tool nella risposta,ok,"Il libro **""Il nome della rosa""** di **Umberto Eco** ha lo stato di lettura: **reading** (in lettura)."
+4. chiamate multiple nello stesso turno,ok,2 tool_calls
+5. non chiama tool quando non servono,ok,Un enum (enumerazione) è un tipo di dato che definisce un insieme finito di costanti nomin

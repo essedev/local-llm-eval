@@ -1,0 +1,6 @@
+modello,prompt,categoria,modalita,effort,token_in,token_out,char_ragionamento,finish_reason,troncato,ttft_s,prefill_tok_s,decode_tok_s,totale_s,controlli_ok,controlli_tot
+Inferact/Qwen3.8-27B-NVFP4,codice-breve,generazione,ragionante,low,100,3020,2918,stop,no,0.238,420.2,115.2,26.45,3,3
+Inferact/Qwen3.8-27B-NVFP4,backend-spec,generazione lunga,ragionante,low,221,1835,2183,stop,no,0.234,944.0,125.5,14.85,7,7
+Inferact/Qwen3.8-27B-NVFP4,ragionamento-costi,ragionamento,ragionante,low,223,9861,23413,stop,no,0.227,982.1,123.5,80.09,2,2
+Inferact/Qwen3.8-27B-NVFP4,lettura-codice,contesto lungo,ragionante,low,4096,1901,6550,stop,no,0.639,6413.5,102.2,19.23,3,3
+Inferact/Qwen3.8-27B-NVFP4,italiano-tecnico,prosa italiana,ragionante,low,148,686,1499,stop,no,0.227,650.6,88.0,8.01,4,4

@@ -1,0 +1,7 @@
+modello,caso,modo,finish_reason,token_out,totale_s,primo_delta_s,content,reasoning
+Inferact/Qwen3.8-27B-NVFP4,"veloce, stream",stream,stop,620,10.2,0.4,619,0
+Inferact/Qwen3.8-27B-NVFP4,"veloce, non-stream",non-stream,stop,620,10.1,,1477,0
+Inferact/Qwen3.8-27B-NVFP4,"ragionante, stream",stream,stop,591,9.7,5.7,253,0
+Inferact/Qwen3.8-27B-NVFP4,"ragionante, non-stream",non-stream,stop,591,9.7,,502,0
+Inferact/Qwen3.8-27B-NVFP4,"ragionante low, non-stream",non-stream,stop,913,14.9,,843,0
+Inferact/Qwen3.8-27B-NVFP4,"ragionante medium, non-stream",non-stream,stop,980,15.8,,843,0

@@ -1,0 +1,27 @@
+{
+  "modello": "Inferact/Qwen3.8-27B-NVFP4",
+  "endpoint": "https://5wslt307xjcsp3-8000.proxy.runpod.net",
+  "seed": 42,
+  "risposte": {
+    "codice": {
+      "testo": "```python\ndef validate_iban_italian(iban: str) -> bool:\n    \"\"\"\n    Valida un IBAN italiano.\n    \n    Args:\n        iban: Stringa contenente l'IBAN da validare.\n        \n    Returns:\n        True se l'IBAN è valido, False altrimenti.\n    \"\"\"\n    # Rimuovi spazi e converti in maiuscolo\n    iban = iban.replace(\" \", \"\").upper()\n    \n    # Verifica che inizi con IT\n    if not iban.startswith(\"IT\"):\n        return False\n    \n    # Verifica la lunghezza (IBAN italiano ha 27 caratteri)\n    if len(iban) != 27:\n        return False\n    \n    # Estrai i caratteri alfanumerici (dopo IT)\n    # L'IBAN italiano è: IT + 2 cifre checksum + 4 cifre ABI + 5 cifre CAB + 12 cifre conto\n    # Totali: 2 + 2 + 4 + 5 + 12 = 25 caratteri dopo IT, quindi 27 in totale\n    \n    # Verifica che contenga solo caratteri alfanumerici\n    if not iban.isalnum():\n        return False\n    \n    # Estrai la parte dopo IT\n    iban_body = iban[2:]\n    \n    # Verifica che la parte dopo IT",
+      "sha256": "306eff2c6076eff3",
+      "token_out": 300
+    },
+    "elenco": {
+      "testo": "2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37",
+      "sha256": "097672f987333761",
+      "token_out": 43
+    },
+    "prosa": {
+      "testo": "La banda di memoria di una GPU rappresenta la velocità massima con cui i dati possono essere trasferiti tra la memoria video (VRAM) e l'unità di elaborazione grafica, misurata in gigabit al secondo. Questo parametro è cruciale per la generazione di testo con i modelli di intelligenza artificiale perché, a differenza dell'addestramento, l'inferenza (la fase di generazione) è tipicamente \"memory-bound\", il che significa che la velocità del processo è limitata non dalla potenza di calcolo pura, ma dalla capacità di spostare rapidamente i pesi del modello e i dati intermedi dalla VRAM alla GPU. Poiché i modelli linguistici moderni sono enormi e richiedono l'accesso continuo a grandi quantità di dati per ogni token generato, una banda di memoria insufficiente crea un collo di bottiglia: la GPU si trova ad attendere i dati invece di elaborarli, riducendo drasticamente il numero di token al secondo (token/s) e rendendo la generazione del testo lenta e inefficiente, indipendentemente dalla potenza di calcolo teorica della scheda.",
+      "sha256": "fb8b147142cd64a8",
+      "token_out": 222
+    },
+    "json": {
+      "testo": "{\n  \"books\": [\n    {\n      \"id\": 1,\n      \"title\": \"Il nome della rosa\",\n      \"author\": \"Umberto Eco\",\n      \"status\": \"done\"\n    },\n    {\n      \"id\": 2,\n      \"title\": \"La luna e l'altro\",\n      \"author\": \"Italo Calvino\",\n      \"status\": \"reading\"\n    },\n    {\n      \"id\": 3,\n      \"title\": \"La coscienza di Zeno\",\n      \"author\": \"Italo Svevo\",\n      \"status\": \"to-read\"\n    }\n  ]\n}",
+      "sha256": "d71f2f9389ce3c25",
+      "token_out": 150
+    }
+  }
+}

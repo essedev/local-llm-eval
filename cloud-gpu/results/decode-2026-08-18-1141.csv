@@ -1,0 +1,4 @@
+modello,thinking,run,token_in,token_out,ttft_s,prefill_tok_s,decode_tok_s,totale_s
+Inferact/Qwen3.8-27B-NVFP4,off,1,72,400,0.423,170.3,113.1,3.95
+Inferact/Qwen3.8-27B-NVFP4,off,2,72,400,0.743,97.0,113.6,4.25
+Inferact/Qwen3.8-27B-NVFP4,off,3,72,400,0.584,123.3,113.5,4.1

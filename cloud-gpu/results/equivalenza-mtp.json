@@ -1,0 +1,27 @@
+{
+  "modello": "Inferact/Qwen3.8-27B-NVFP4",
+  "endpoint": "https://dvbvashm2wcfoj-8000.proxy.runpod.net",
+  "seed": 42,
+  "risposte": {
+    "codice": {
+      "testo": "```python\ndef validate_iban_italian(iban: str) -> bool:\n    \"\"\"\n    Valida un IBAN italiano.\n    \n    Args:\n        iban: Stringa contenente l'IBAN da validare.\n        \n    Returns:\n        True se l'IBAN è valido, False altrimenti.\n    \"\"\"\n    # Rimuovi spazi e converti in maiuscolo\n    iban = iban.replace(\" \", \"\").upper()\n    \n    # Verifica che la lunghezza sia corretta (27 caratteri per l'Italia)\n    if len(iban) != 27:\n        return False\n    \n    # Verifica che inizi con IT\n    if not iban.startswith(\"IT\"):\n        return False\n    \n    # Estrai il codice di controllo (primi 2 caratteri dopo IT)\n    # L'IBAN italiano ha la struttura: IT + 2 cifre di controllo + 20 caratteri\n    # I 20 caratteri sono: 2 (ABI) + 5 (CAB) + 1 (cinque cifre del conto) + 12 (nome)\n    # Ma in realtà la struttura è: IT + 2 (controllo) + 2 (ABI) + 5 (CAB) + 1 (cinque cifre) + 12 (nome)\n    # Totale: 2 + ",
+      "sha256": "1c7a780733865271",
+      "token_out": 300
+    },
+    "elenco": {
+      "testo": "2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37",
+      "sha256": "097672f987333761",
+      "token_out": 43
+    },
+    "prosa": {
+      "testo": "La banda di memoria di una GPU rappresenta la velocità massima con cui i dati possono essere trasferiti tra la memoria video (VRAM) e il processore grafico, misurata in gigabit al secondo; essa è un fattore critico nella generazione di testo perché, a differenza dell'addestramento, l'inferenza dei modelli di linguaggio (LLM) è tipicamente \"memory-bound\", ovvero limitata dalla velocità di accesso ai dati piuttosto che dalla potenza di calcolo pura. Durante la generazione sequenziale di token, il modello deve continuamente leggere i pesi del modello e i vettori di contesto dalla VRAM per ogni nuovo carattere o parola prodotta; se la banda di memoria è insufficiente, il processore si trova in attesa di questi dati, creando un collo di bottiglia che rallenta drasticamente il throughput di token al secondo, indipendentemente dalla potenza di calcolo (FLOPS) disponibile, rendando così la larghezza di banda il fattore determinante per la fluidità e la velocità della risposta generata.",
+      "sha256": "251c40e73a922081",
+      "token_out": 211
+    },
+    "json": {
+      "testo": "{\n  \"books\": [\n    {\n      \"id\": 1,\n      \"title\": \"Il nome della rosa\",\n      \"author\": \"Umberto Eco\",\n      \"status\": \"done\"\n    },\n    {\n      \"id\": 2,\n      \"title\": \"La coscienza di Zeno\",\n      \"author\": \"Italo Calvino\",\n      \"status\": \"reading\"\n    },\n    {\n      \"id\": 3,\n      \"title\": \"Il gattopardo\",\n      \"author\": \"Giuseppe Tomasi di Lampedusa\",\n      \"status\": \"to-read\"\n    }\n  ]\n}",
+      "sha256": "36752c64a01281aa",
+      "token_out": 153
+    }
+  }
+}

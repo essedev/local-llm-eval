@@ -1,0 +1,3 @@
+modello,prompt,categoria,modalita,effort,token_in,token_out,char_ragionamento,finish_reason,troncato,ttft_s,prefill_tok_s,decode_tok_s,totale_s,controlli_ok,controlli_tot
+Inferact/Qwen3.8-27B-NVFP4,lettura-codice,contesto lungo,veloce,default,4068,256,0,stop,no,1.114,3651.1,101.4,3.63,2,3
+Inferact/Qwen3.8-27B-NVFP4,lettura-codice,contesto lungo,ragionante,default,4108,2516,8947,stop,no,0.639,6432.8,94.8,27.16,2,3
