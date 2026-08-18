@@ -26,6 +26,11 @@ build/
 *.sqlite
 *.sqlite3
 
+# Segreti: mai committare chiavi API
+.env
+.env.*
+!.env.example
+
 # Logs e temporanei
 *.log
 .DS_Store
