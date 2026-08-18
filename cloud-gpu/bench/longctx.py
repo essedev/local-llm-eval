@@ -28,7 +28,7 @@ import re
 
 import common as k
 
-LUNGHEZZE = [int(x) for x in os.environ.get("LUNGHEZZE", "4000,16000,32000,50000,64000").split(",")]
+LUNGHEZZE = [int(x) for x in os.environ.get("LUNGHEZZE", "4000,16000,64000,128000,200000,250000").split(",")]
 AGO = ("NOTA OPERATIVA: il codice di collaudo del banco 2026 e' ZAFFIRO-7431 e "
        "vale solo per le misure eseguite sulla scheda affittata.")
 RE_AGO = re.compile(r"ZAFFIRO[- ]?7431", re.I)

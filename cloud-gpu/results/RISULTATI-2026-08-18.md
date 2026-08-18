@@ -1,7 +1,11 @@
-# Qwen3.8-27B su RTX 5090 affittata, 2026-08-18
+# Qwen3.8-27B su GPU affittata, 2026-08-18
 
 Stesso modello che `throughput/` misura su MacBook Pro M5 32 GB, servito da vLLM 0.27.1
-su una RTX 5090 noleggiata su RunPod a **0,69 $/h**. Stessi prompt, stesse metriche.
+su GPU noleggiate su RunPod. Stessi prompt, stesse metriche. Due schede misurate:
+**RTX 5090 32 GB a 0,69 $/h** e **RTX PRO 5000 Blackwell 48 GB a 0,82 $/h**.
+
+Salvo dove indicato, i numeri nel testo sono quelli della 5090. Il confronto fra le due
+schede sta in fondo, nella sezione "Trentadue giga contro quarantotto".
 
 Checkpoint `Inferact/Qwen3.8-27B-NVFP4`, tensor parallel 1, contesto 65.536,
 KV cache in fp8, kernel `FlashInferCutlassNvFp4LinearKernel` su sm120 (NVFP4 nativo,
@@ -261,6 +265,75 @@ sono in `results/quality-*.md`.
 conclusione, sbagliata, che il ragionamento non serve. Ora sono marcate ed escluse dal
 punteggio.
 
+## Trentadue giga contro quarantotto
+
+La 5090 e la PRO 5000 Blackwell sono entrambe Blackwell con NVFP4 nativo e differiscono
+per due cose: la banda di memoria (1792 contro 1344 GB/s) e la VRAM (32 contro 48 GB).
+Misurate sugli stessi bench, con lo stesso checkpoint.
+
+| | RTX 5090, 0,69 $/h | RTX PRO 5000, 0,82 $/h |
+|---|---|---|
+| decode | 61,3 tok/s | **47,2** (0,77x) |
+| prefill | 7.732 tok/s | **5.453** (0,71x) |
+| contesto configurabile | 65.536 (tetto reale ~112k) | **262.144 pieni** |
+| contesto misurato con l'ago | 53.670 token | **210.179 token** |
+| concorrenza sotto 2 s di TTFT | 16 sessioni | **32 sessioni** |
+| TTFT a 32 sessioni | 2,38 s | **0,87 s** |
+| aggregato a 32 sessioni | **1.616 tok/s** | 1.086 tok/s |
+| costo per 1M token, stream singolo | **3,13 $** | 4,83 $ |
+
+### Il decode e' memory-bound, verificato
+
+Il rapporto di decode misurato e' 47,2 / 61,3 = **0,77**, contro il rapporto di banda
+1344 / 1792 = **0,75**. Due punti percentuali di scarto su una previsione fatta prima
+della misura: per un modello denso il decode e' banda di memoria e nient'altro.
+
+Il prefill invece sta a **0,71**, fra il rapporto di banda (0,75) e quello dei CUDA core
+(14.080 / 21.760 = 0,65). Coerente con una fase compute-bound che usa anche la memoria.
+
+### La memoria in piu' non serve solo al contesto
+
+Il risultato meno atteso e' sulla concorrenza. **A 32 sessioni la PRO 5000 tiene 0,87 s
+di primo token contro i 2,38 della 5090**, cioe' resta dentro la soglia di usabilita'
+dove l'altra ne esce. Ha cinque volte la KV cache, quindi non deve mettere richieste in
+coda mentre l'altra fa preemption.
+
+La 5090 ha aggregato piu' alto (1.616 contro 1.086 tok/s) e costo per token piu' basso,
+ma quel throughput e' fuori dalla soglia di attesa accettabile: **e' capacita' che non si
+puo' usare.**
+
+### Il contesto lungo, misurato fino in fondo
+
+Su 48 GB i 262.144 nativi partono davvero: nessun tetto inferiore nascosto, e i 250.000
+del bench sono stati rifiutati solo perche' prompt piu' output sforavano il limite
+nominale.
+
+| Token di contesto | prefill tok/s | decode tok/s | TTFT | l'ago |
+|---|---|---|---|---|
+| 4.823 | 5.576 | 47,2 | 0,87 s | trovato |
+| 17.420 | 5.782 | 48,7 | 3,01 s | trovato |
+| 67.748 | 4.302 | 47,3 | 15,7 s | trovato |
+| 134.874 | 3.022 | 45,7 | 44,6 s | trovato |
+| 210.179 | 2.229 | 43,1 | **94,3 s** | trovato |
+
+**Il decode perde l'8,7% su un fattore 44 di contesto.** Sulla 5090 si vedeva il 4,3% su
+un fattore 11: il calo cresce molto meno che linearmente, ed e' la conferma piu' solida
+dell'attention ibrida che questo banco produce.
+
+Il limite vero e' un altro ed e' l'ultima colonna: **94,3 secondi per leggere 210.179
+token.** Un agente che riempie la finestra aspetta un minuto e mezzo prima del primo
+carattere, e nessuna delle due schede lo evita. Il prefill scende da 5.576 a 2.229 tok/s
+al crescere del contesto, quindi il costo di lettura non e' nemmeno lineare.
+
+### Quale scegliere
+
+**5090** se il contesto sta in 65k e conta il costo per token: e' il 30% piu' veloce e
+costa un terzo in meno per milione di token.
+
+**PRO 5000** se serve il contesto lungo o piu' di sedici sessioni insieme: tredici
+centesimi l'ora in piu' comprano quattro volte il contesto e il doppio della concorrenza
+utilizzabile, al prezzo del 23% di velocita'.
+
 ## Perimetro
 
 Una scheda, un checkpoint, un motore, un livello di quantizzazione. Tre ripetizioni per
@@ -273,8 +346,13 @@ quanto vanno, non quanto valgono. Con `--kv-cache-dtype fp8` vLLM avverte esplic
 che i fattori di scala non sono calibrati su questo checkpoint, ed e' la verifica aperta
 piu' importante che questo banco lascia.
 
-Il prezzo di 0,69 $/h e' quello del community cloud RunPod nel momento della misura, su
-host non identificati e diversi fra un pod e l'altro. Su quegli host si e' visto anche
+I prezzi di 0,69 e 0,82 $/h sono quelli del community cloud RunPod nel momento della
+misura, su host non identificati e diversi fra un pod e l'altro.
+
+Le due schede sono state misurate con `max-model-len` diverso (65.536 e 262.144), perche'
+su 32 GB il contesto pieno non entra. E' una differenza di configurazione oltre a quella
+di hardware, e sui numeri di decode e prefill a contesto corto non dovrebbe pesare, ma
+non e' stato verificato tenendo il contesto uguale. Su quegli host si e' visto anche
 il rovescio: un pod e' morto con `CUDA unknown error` due secondi dopo l'avvio, senza
 che la configurazione fosse cambiata, ed e' bastato ricrearlo per prenderne uno sano.
 

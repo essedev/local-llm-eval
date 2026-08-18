@@ -15,20 +15,36 @@ rilegge tutti i pesi. Con i pesi NVFP4 di Qwen3.8-27B a ~15,6 GB, il tetto teori
 banda diviso pesi. Prezzi letti dall'API RunPod il **2026-08-18**, community o secure a
 seconda di dove la scheda esiste.
 
-| GPU | VRAM | Arch | Banda | NVFP4 nativo | community | secure | Tetto teorico |
-|---|---|---|---|---|---|---|---|
-| **RTX 5090** | 32 GB | SM120 | **1792 GB/s** | si | **0,69** | 0,99 | ~115 tok/s |
-| RTX PRO 4500 Blackwell | 32 GB | SM120 | 896 GB/s | si | non allocabile | 0,72 | ~57 tok/s |
-| RTX PRO 5000 Blackwell | 48 GB | SM120 | 1344 GB/s | si | 0,82 | 0,96 | ~86 tok/s |
-| RTX 6000 Ada | 48 GB | SM89 | 960 GB/s | **no**, ricade su Marlin | 0,74 | 0,84 | ~34 tok/s in FP8 |
-| L40S | 48 GB | SM89 | 864 GB/s | **no** | 0,79 | 0,99 | ~31 tok/s in FP8 |
-| RTX PRO 6000 Blackwell | 96 GB | SM120 | 1792 GB/s | si | 1,69 | 2,09 | ~115 tok/s, 262k comodo |
+| GPU | VRAM | Arch | Banda | NVFP4 nativo | community | secure | Tetto teorico | Misurato |
+|---|---|---|---|---|---|---|---|---|
+| **RTX 5090** | 32 GB | SM120 | **1792 GB/s** | si | **0,69** | 0,99 | ~115 tok/s | **61,3** |
+| RTX PRO 4500 Blackwell | 32 GB | SM120 | 896 GB/s | si | non allocabile | 0,72 | ~57 tok/s | - |
+| RTX PRO 5000 Blackwell | 48 GB | SM120 | 1344 GB/s | si | 0,82 | 0,96 | ~86 tok/s | **47,2** |
+| RTX 6000 Ada | 48 GB | SM89 | 960 GB/s | **no**, ricade su Marlin | 0,74 | 0,84 | ~34 tok/s in FP8 | - |
+| L40S | 48 GB | SM89 | 864 GB/s | **no** | 0,79 | 0,99 | ~31 tok/s in FP8 | - |
+| RTX PRO 6000 Blackwell | 96 GB | SM120 | 1792 GB/s | si | 1,69 | 2,09 | ~115 tok/s | - |
+
+Il tetto teorico e' banda diviso pesi, e la resa reale sta al 53-55% su entrambe le
+schede misurate: 61,3 su 115 e 47,2 su 86. E' la resa di un denso, non un difetto.
 
 Tutto cio' che e' **Ada esce due volte**: meta' banda e NVFP4 senza kernel nativi, che
 ricade sul percorso Marlin. Sotto il dollaro restano solo schede Blackwell.
 
-Scelta: **RTX 5090 su community cloud, 0,69 $/h**. E' la banda piu' alta sotto il dollaro,
-ed e' anche piu' economica dell'unica alternativa piu' lenta che sia davvero allocabile.
+Scelta: **dipende dal contesto che serve**, e sono state misurate entrambe.
+
+| | RTX 5090, 0,69 $/h | RTX PRO 5000, 0,82 $/h |
+|---|---|---|
+| decode | 61,3 tok/s | 47,2 |
+| prefill | 7.732 tok/s | 5.453 |
+| contesto usabile | 65.536 | **262.144** |
+| sessioni sotto 2 s di TTFT | 16 | **32** |
+
+La 5090 e' il 30% piu' veloce e costa un terzo in meno per milione di token. La PRO 5000
+ha 48 GB, e quella memoria compra quattro volte il contesto e il doppio della concorrenza
+utilizzabile. Il rapporto di decode misurato (0,77) coincide con il rapporto di banda
+(0,75): per un modello denso il decode e' banda di memoria e nient'altro.
+
+Si sceglie con `GPU="NVIDIA RTX PRO 5000 Blackwell" CTX=262144 ./pod.sh crea nvfp4`.
 
 > **Il prezzo in tabella non e' il prezzo che paghi.** Il campo `communityPrice` dell'API
 > esiste anche per schede che su community non hanno nessuna macchina: la PRO 4500 Blackwell
@@ -132,9 +148,15 @@ Sovrascrivibili da ambiente senza toccare gli script: `GPU`, `CLOUD`, `CTX`, `DI
 `results/RISULTATI-2026-08-18.md` e' la lettura; i CSV e i markdown accanto sono i dati
 grezzi, un file per giro, mai sovrascritti.
 
-In sintesi, RTX 5090 a 0,69 $/h contro M5 32 GB sullo stesso modello a 4 bit:
-**decode 61,3 tok/s (7,7x), 113,4 con MTP (14,2x), prefill 7.732 tok/s (36,1x)**,
-16 sessioni concorrenti sotto i 2 secondi di primo token.
+In sintesi, contro M5 32 GB sullo stesso modello a 4 bit:
+
+- **RTX 5090**: decode 61,3 tok/s (7,7x), 113,4 con MTP (14,2x), prefill 7.732 (36,1x).
+- **RTX PRO 5000**: decode 47,2 (5,9x), prefill 5.453 (25,5x), ma 262.144 di contesto e
+  32 sessioni concorrenti sotto i 2 secondi di primo token invece di 16.
+
+Il decode perde l'8,7% passando da 4.800 a 210.000 token di contesto: l'attention ibrida
+tiene. Il costo vero del contesto lungo e' il primo token, che a 210.000 arriva a 94,3
+secondi.
 
 ## Gotcha
 
@@ -169,6 +191,10 @@ In sintesi, RTX 5090 a 0,69 $/h contro M5 32 GB sullo stesso modello a 4 bit:
 - **Un pod puo' morire per colpa dell'host.** `CUDA unknown error` due secondi dopo
   l'avvio, senza che la configurazione sia cambiata: e' il community cloud, si ricrea il
   pod e se ne prende un altro.
+- **Il contesto entra o non entra a seconda della scheda.** Su 32 GB il tetto reale e'
+  ~112.000 token contro i 262.144 dichiarati dal model card; su 48 GB i 262.144 partono
+  davvero. Il numero da guardare non e' il model card, e' `gpu_worker.py` nel log, che
+  stampa quanta KV cache resta dopo pesi, attivazioni e CUDA graph.
 - **La shell qui e' zsh, non bash.** Una stringa di flag in variabile non si spezza in
   argomenti (`uv run quality.py $cfg` passa un argomento solo), e il bench non fallisce:
   prosegue coi default. Si usano argomenti espliciti o un array.

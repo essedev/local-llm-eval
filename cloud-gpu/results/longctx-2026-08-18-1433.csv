@@ -1,0 +1,7 @@
+modello,target_token,token_reali,prefill_tok_s,decode_tok_s,ttft_s,ago,estratto
+Inferact/Qwen3.8-27B-NVFP4,4000,4823,5576.3,47.2,0.865,trovato,"1. ZAFFIRO-7431 2. Il repository contiene script bash per benchmarkare le prestazioni (throughput, prefill, MTP) di vari modelli linguistici locali."
+Inferact/Qwen3.8-27B-NVFP4,16000,17420,5782.1,48.7,3.013,trovato,"1. ZAFFIRO-7431 2. Benchmark e valutazione delle prestazioni (throughput, prefill, decode) e della qualità generativa di modelli LLM locali (MLX) e cloud (vLLM)."
+Inferact/Qwen3.8-27B-NVFP4,64000,67748,4301.8,47.3,15.749,trovato,"1. ZAFFIRO-7431 2. Benchmark di modelli LLM (throughput, prefill, qualità, contesto lungo) su hardware locale e GPU affittate."
+Inferact/Qwen3.8-27B-NVFP4,128000,134874,3021.7,45.7,44.636,trovato,"1. ZAFFIRO-7431 2. Un repository di benchmark per misurare le prestazioni (throughput, prefill, qualità) di modelli linguistici locali e su GPU cloud."
+Inferact/Qwen3.8-27B-NVFP4,200000,210179,2228.7,43.1,94.305,trovato,"1. ZAFFIRO-7431 2. È un repository di benchmark per misurare le prestazioni (throughput, prefill, qualità, tool calling) di modelli linguistici locali e su GPU affittate."
+Inferact/Qwen3.8-27B-NVFP4,250000,,,,,errore,"HTTP 400: b'{""error"":{""message"":""This model\'s maximum context length is 262144 tokens. However, you requested 200 output tokens and your prompt contains at least 261945 input tokens, for a total of a"

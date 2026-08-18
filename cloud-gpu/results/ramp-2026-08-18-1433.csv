@@ -1,0 +1,7 @@
+modello,sessioni,riuscite,decode_tok_s_sess,aggregato_tok_s,ttft_medio_s,ttft_p95_s
+Inferact/Qwen3.8-27B-NVFP4,1,1,47.2,47.0,0.67,0.67
+Inferact/Qwen3.8-27B-NVFP4,2,2,43.5,87.0,0.71,0.71
+Inferact/Qwen3.8-27B-NVFP4,4,4,42.8,171.0,0.65,0.69
+Inferact/Qwen3.8-27B-NVFP4,8,8,43.3,346.0,0.77,0.8
+Inferact/Qwen3.8-27B-NVFP4,16,16,40.5,647.0,0.94,0.98
+Inferact/Qwen3.8-27B-NVFP4,32,32,33.9,1086.0,0.87,0.9
