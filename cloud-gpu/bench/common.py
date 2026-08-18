@@ -25,6 +25,12 @@ REPO = RADICE.parent
 
 # Stesso prompt corto del bench MLX (scripts/bench-throughput.sh): i numeri di
 # decode sono confrontabili riga per riga con throughput/THROUGHPUT-*.md.
+# Senza seed esplicito vLLM non e' riproducibile fra richieste nemmeno a
+# temperatura 0: lo stesso task ha dato 2/3 e poi 3/3 in due esecuzioni identiche,
+# con 2.516 e 1.901 token. Un bench di qualita' che non lo fissa misura anche il
+# proprio rumore.
+SEED = 42
+
 PROMPT_DECODE = (
     "Scrivi una funzione Python che, dato un file JSON di eventi con campi timestamp "
     "e tipo, raggruppa gli eventi per giorno e restituisce un dizionario ordinato. "
@@ -70,27 +76,60 @@ def modello(c: httpx.Client, base: str) -> str:
             "Se e' 404, vLLM sta ancora caricando i pesi: ../pod.sh log")
 
 
+def contesto_massimo(c: httpx.Client, base: str) -> int:
+    """Il max_model_len con cui il server e' stato avviato, chiesto al server.
+
+    Serve a non inventare budget di token: quanto puo' generare una richiesta lo
+    decide la macchina su cui gira, non una costante scritta in un bench."""
+    r = c.get(f"{base}/v1/models", timeout=30)
+    try:
+        return int(r.json()["data"][0]["max_model_len"])
+    except (KeyError, IndexError, ValueError, TypeError):
+        return 32768
+
+
+def conta_token(c: httpx.Client, base: str, mod: str, testo: str) -> int:
+    """Quanti token e' davvero il prompt, chiesto al tokenizer del server.
+
+    Stimarli come caratteri diviso quattro sbaglia parecchio sul codice, e su un
+    budget calcolato per differenza quell'errore diventa un HTTP 400."""
+    try:
+        r = c.post(f"{base}/tokenize", json={"model": mod, "prompt": testo}, timeout=60)
+        return int(r.json()["count"])
+    except Exception:
+        return len(testo) // 3
+
+
 def genera(c: httpx.Client, base: str, mod: str, prompt: str, max_tok: int,
-           thinking: bool = False, temperatura: float = 0.0) -> dict:
+           thinking: bool = False, temperatura: float = 0.0,
+           effort: str | None = None, seed: int = SEED) -> dict:
     """Una richiesta in streaming, con TTFT e decode misurati separatamente.
 
-    Conta sia content sia reasoning_content: con --reasoning-parser qwen3 il
-    ragionamento arriva sul secondo campo, e ignorarlo farebbe sembrare il modello
-    muto per tutta la fase di thinking."""
+    Il ragionamento va cercato su DUE nomi. La documentazione OpenAI-compatibile
+    dice reasoning_content, ma vLLM 0.27.1 emette i delta su reasoning: guardarne
+    uno solo fa sembrare il modello muto per tutto il thinking e produce un TTFT
+    None. Misurato, non ipotizzato: bench/thinking.py."""
     body = {
         "model": mod,
         "messages": [{"role": "user", "content": prompt}],
         "temperature": temperatura,
+        "seed": seed,
         "max_tokens": max_tok,
         "stream": True,
         "stream_options": {"include_usage": True},
         "chat_template_kwargs": {"enable_thinking": thinking},
     }
+    # Senza reasoning_effort esplicito Qwen3.8 usa il livello massimo e su task
+    # brevi non converge: misurato in results/, va oltre 32.000 token senza
+    # arrivare alla risposta. Con 'low' o 'medium' chiude in ~3.000.
+    if effort:
+        body["reasoning_effort"] = effort
     t0 = time.perf_counter()
     ttft = None
     usage: dict = {}
     testo: list[str] = []
     ragionamento: list[str] = []
+    motivo: list[str | None] = [None]
     with c.stream("POST", f"{base}/v1/chat/completions", json=body) as r:
         if r.status_code != 200:
             return {"errore": f"HTTP {r.status_code}: {r.read()[:300]!r}"}
@@ -104,12 +143,15 @@ def genera(c: httpx.Client, base: str, mod: str, prompt: str, max_tok: int,
             if j.get("usage"):
                 usage = j["usage"]
             for ch in j.get("choices", []):
+                if ch.get("finish_reason"):
+                    motivo[0] = ch["finish_reason"]
                 delta = ch.get("delta") or {}
                 if delta.get("content"):
                     testo.append(delta["content"])
-                if delta.get("reasoning_content"):
-                    ragionamento.append(delta["reasoning_content"])
-                if (delta.get("content") or delta.get("reasoning_content")) and ttft is None:
+                rag = delta.get("reasoning_content") or delta.get("reasoning")
+                if rag:
+                    ragionamento.append(rag)
+                if (delta.get("content") or rag) and ttft is None:
                     ttft = time.perf_counter() - t0
     tot = time.perf_counter() - t0
     n_in = usage.get("prompt_tokens", 0)
@@ -118,6 +160,9 @@ def genera(c: httpx.Client, base: str, mod: str, prompt: str, max_tok: int,
     return {
         "testo": "".join(testo),
         "ragionamento": "".join(ragionamento),
+        # 'length' vuol dire budget finito prima della risposta: in modalita'
+        # ragionante e' un esito normale e va distinto da una risposta vuota.
+        "finish": motivo[0],
         "token_in": n_in,
         "token_out": n_out,
         "ttft_s": round(ttft, 3) if ttft else None,

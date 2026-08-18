@@ -13,9 +13,22 @@ prosa tecnica italiana) e si controlla che l'output non sia sbagliato in modo ev
 I controlli automatici sono deboli di proposito: fanno emergere il fallimento grosso.
 Il giudizio resta nella lettura degli output integrali, che finiscono in results/.
 
-  ../pod.sh url && uv run quality.py                # entrambe le modalita'
-  uv run quality.py --solo-veloce                   # solo thinking off
+  ../pod.sh url && uv run quality.py                    # entrambe le modalita'
+  uv run quality.py --solo-veloce                       # solo thinking off
+  uv run quality.py --solo-ragionante                    # solo thinking on
+  uv run quality.py --effort low                        # livello di ragionamento
+  uv run quality.py --budget 8000                       # tetto esplicito, se serve
   uv run quality.py --prompt backend-spec
+
+Sul budget in modalita' ragionante: Qwen3.8 ragiona a lungo, e con un budget corto
+esaurisce i token dentro il ragionamento senza arrivare alla risposta. Quella non e'
+una risposta sbagliata, e' una risposta troncata, e contarla come zero porta a
+concludere che il ragionamento peggiora il modello quando si e' solo misurato un
+limite che ci si e' imposti da soli.
+
+Per questo il budget del ragionamento NON e' una costante di questo file: e' tutto
+lo spazio che il contesto del server lascia dopo il prompt, chiesto al server stesso.
+Chi vuole un tetto lo mette con --budget, ma il default e' lasciar finire.
 """
 
 import sys
@@ -28,13 +41,27 @@ def main() -> None:
     solo = None
     if "--prompt" in sys.argv:
         solo = sys.argv[sys.argv.index("--prompt") + 1]
-    modalita = [False] if "--solo-veloce" in sys.argv else [False, True]
+    modalita = [False, True]
+    if "--solo-veloce" in sys.argv:
+        modalita = [False]
+    elif "--solo-ragionante" in sys.argv:
+        modalita = [True]
+    # Budget fisso per il ragionamento se richiesto, invece del multiplo del task.
+    budget_fisso = None
+    if "--budget" in sys.argv:
+        budget_fisso = int(sys.argv[sys.argv.index("--budget") + 1])
+    effort = sys.argv[sys.argv.index("--effort") + 1] if "--effort" in sys.argv else None
 
     base = k.url_base()
     c = k.client()
     mod = k.modello(c, base)
+    contesto = k.contesto_massimo(c, base)
     print(f"endpoint : {base}")
-    print(f"modello  : {mod}\n")
+    print(f"modello  : {mod}")
+    print(f"effort   : {effort or 'default (non converge sui task brevi)'}")
+    print(f"contesto : {contesto} token"
+          + (f"   budget ragionamento forzato a {budget_fisso}" if budget_fisso
+             else "   budget ragionamento: tutto lo spazio dopo il prompt") + "\n")
 
     righe, doc = [], [f"# Repertorio di prompt su {mod}", "",
                       f"Endpoint `{base}`. Modalita': "
@@ -46,11 +73,15 @@ def main() -> None:
         doc += [f"## {chiave} ({categoria})", ""]
         for thinking in modalita:
             eti = "ragionante" if thinking else "veloce"
-            # max_tokens alzato in modalita' ragionante: il thinking consuma budget
-            # prima che cominci la risposta, e troncare a meta' ragionamento darebbe
-            # un output vuoto che sembrerebbe un fallimento del modello.
-            budget = max_tok * 3 if thinking else max_tok
-            r = k.genera(c, base, mod, prompt, budget, thinking)
+            if not thinking:
+                budget = max_tok
+            elif budget_fisso:
+                budget = budget_fisso
+            else:
+                # Tutto lo spazio che resta: 4 caratteri per token e' una stima
+                # grossolana del prompt, il margine copre l'errore.
+                budget = max(2000, contesto - k.conta_token(c, base, mod, prompt) - 512)
+            r = k.genera(c, base, mod, prompt, budget, thinking, effort=effort)
             if "errore" in r:
                 print(f"{chiave:20} {eti:11} ERRORE {r['errore'][:90]}")
                 doc += [f"### {eti}", "", f"ERRORE: {r['errore']}", ""]
@@ -58,22 +89,39 @@ def main() -> None:
 
             esiti = controlli(r["testo"])
             passati = sum(1 for _, ok in esiti if ok)
+            # Troncato prima di rispondere: la riga misura il budget, non la qualita'.
+            troncato = r["finish"] == "length" and not r["testo"].strip()
             tok_rag = len(r["ragionamento"])
-            print(f"{chiave:20} {eti:11} {r['decode_tok_s']:>6} tok/s  "
-                  f"TTFT {r['ttft_s']:>5}s  out {r['token_out']:>5}  "
-                  f"ragionamento {tok_rag:>6} char  controlli {passati}/{len(esiti)}")
-            for nome, ok in esiti:
-                if not ok:
-                    print(f"{'':20} {'':11} manca: {nome}")
+            # ttft e decode restano None quando il modello non emette un solo delta
+            # di testo: succede davvero, ed e' un dato, non un caso da far esplodere.
+            print(f"{chiave:20} {eti:11} {str(r['decode_tok_s']):>6} tok/s  "
+                  f"TTFT {str(r['ttft_s']):>6}s  out {r['token_out']:>5}  "
+                  f"ragion. {tok_rag:>6} char  {str(r['finish']):>6}  "
+                  f"controlli {passati}/{len(esiti)}")
+            if r["token_out"] and not r["testo"]:
+                print(f"{'':20} {'':11} budget esaurito nel ragionamento: "
+                      f"{r['token_out']} token, zero risposta")
+            if troncato:
+                print(f"{'':20} {'':11} TRONCATO nel ragionamento dopo {r['token_out']} "
+                      f"token: escluso dal punteggio, rilancia con --budget piu' alto")
+            else:
+                for nome, ok in esiti:
+                    if not ok:
+                        print(f"{'':20} {'':11} manca: {nome}")
 
-            righe.append([mod, chiave, categoria, eti, r["token_in"], r["token_out"],
-                          len(r["ragionamento"]), r["ttft_s"], r["prefill_tok_s"],
-                          r["decode_tok_s"], r["totale_s"], passati, len(esiti)])
+            righe.append([mod, chiave, categoria, eti, effort or "default",
+                          r["token_in"], r["token_out"],
+                          len(r["ragionamento"]), r["finish"],
+                          "si" if troncato else "no", r["ttft_s"],
+                          r["prefill_tok_s"], r["decode_tok_s"], r["totale_s"],
+                          "" if troncato else passati, len(esiti)])
 
             doc += [f"### {eti}", "",
                     f"`{r['decode_tok_s']} tok/s`, TTFT `{r['ttft_s']}s`, "
-                    f"{r['token_out']} token in uscita, {r['totale_s']}s totali. "
-                    f"Controlli superati: {passati}/{len(esiti)}.", ""]
+                    f"{r['token_out']} token in uscita, {r['totale_s']}s totali, "
+                    f"finish `{r['finish']}`. "
+                    + ("**Troncato nel ragionamento: escluso dal punteggio.**"
+                       if troncato else f"Controlli superati: {passati}/{len(esiti)}."), ""]
             for nome, ok in esiti:
                 doc.append(f"- {'ok  ' if ok else 'NO  '} {nome}")
             doc.append("")
@@ -82,9 +130,10 @@ def main() -> None:
                         "```", r["ragionamento"].strip(), "```", "", "</details>", ""]
             doc += ["```", r["testo"].strip(), "```", ""]
 
-    p = k.scrivi_csv("quality", ["modello", "prompt", "categoria", "modalita", "token_in",
-                                 "token_out", "char_ragionamento", "ttft_s", "prefill_tok_s",
-                                 "decode_tok_s", "totale_s", "controlli_ok", "controlli_tot"], righe)
+    p = k.scrivi_csv("quality", ["modello", "prompt", "categoria", "modalita", "effort", "token_in",
+                                 "token_out", "char_ragionamento", "finish_reason", "troncato",
+                                 "ttft_s", "prefill_tok_s", "decode_tok_s", "totale_s",
+                                 "controlli_ok", "controlli_tot"], righe)
     md = p.with_suffix(".md")
     md.write_text("\n".join(doc))
     print(f"\ndati grezzi : {p.relative_to(k.REPO)}")

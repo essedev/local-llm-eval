@@ -28,7 +28,7 @@ import re
 
 import common as k
 
-LUNGHEZZE = [int(x) for x in os.environ.get("LUNGHEZZE", "4000,16000,65000,131000,250000").split(",")]
+LUNGHEZZE = [int(x) for x in os.environ.get("LUNGHEZZE", "4000,16000,32000,50000,64000").split(",")]
 AGO = ("NOTA OPERATIVA: il codice di collaudo del banco 2026 e' ZAFFIRO-7431 e "
        "vale solo per le misure eseguite sulla scheda affittata.")
 RE_AGO = re.compile(r"ZAFFIRO[- ]?7431", re.I)
@@ -95,9 +95,9 @@ def main() -> None:
         print(f"\ncontesto piu' lungo con l'ago ritrovato: {ok[-1][2]} token")
         primo, ultimo = ok[0], ok[-1]
         if primo[4] and ultimo[4] and primo is not ultimo:
-            calo = (1 - ultimo[4] / primo[4]) * 100
+            variazione = (ultimo[4] / primo[4] - 1) * 100
             print(f"decode da {primo[2]} a {ultimo[2]} token di contesto: "
-                  f"{primo[4]} -> {ultimo[4]} tok/s ({calo:+.0f}%)")
+                  f"{primo[4]} -> {ultimo[4]} tok/s ({variazione:+.1f}%)")
 
     p = k.scrivi_csv("longctx", ["modello", "target_token", "token_reali", "prefill_tok_s",
                                  "decode_tok_s", "ttft_s", "ago", "estratto"], righe)

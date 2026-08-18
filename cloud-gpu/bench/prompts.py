@@ -37,8 +37,14 @@ def c_backend(t: str) -> list[tuple[str, bool]]:
 
 def c_aritmetica(t: str) -> list[tuple[str, bool]]:
     """Break-even fra un portatile gia' comprato e una GPU a ore. La risposta giusta
-    e' 8235 ore (2800 / 0,34); tolleriamo l'arrotondamento e la forma."""
-    numeri = [float(x.replace(".", "").replace(",", ".")) for x in re.findall(r"\d[\d.,]*", t)]
+    e' 8235 ore (2800 / 0,34); tolleriamo l'arrotondamento e la forma.
+
+    Lo spazio fra le migliaia va tolto PRIMA di cercare i numeri: '8 235' scritto
+    cosi' e' la forma tipografica corretta in italiano, e una regex ingenua ci legge
+    dentro un 8 e un 235, dichiarando sbagliata una risposta giusta. E' successo, e
+    non e' la prima volta in questo repo che un controllo automatico sottostima."""
+    normale = re.sub(r"(?<=\d)[\s\u00a0\u202f\u2009](?=\d)", "", t)
+    numeri = [float(x.replace(".", "").replace(",", ".")) for x in re.findall(r"\d[\d.,]*", normale)]
     return [
         ("cita il rapporto corretto (~8200 ore)", any(7500 <= n <= 9000 for n in numeri)),
         ("risponde in italiano", bool(re.search(r"\b(ore|costo|quindi|perche)", t, re.I))),
@@ -46,12 +52,22 @@ def c_aritmetica(t: str) -> list[tuple[str, bool]]:
 
 
 def c_lettura_codice(t: str) -> list[tuple[str, bool]]:
+    """Un controllo per ciascuna delle tre domande poste, e nient'altro.
+
+    La versione precedente pretendeva che l'output nominasse i tre modelli o il
+    confronto denso/MoE, che il prompt non chiede: penalizzava il modello per non
+    aver risposto a una domanda che non gli era stata fatta. Un controllo va scritto
+    guardando il prompt, non guardando cosa ci si aspetta di leggere."""
     b = t.lower()
     return [
-        ("ha capito che misura token/s", "token" in b and ("second" in b or "tok/s" in b or "tps" in b)),
-        ("nomina mlx", "mlx" in b),
-        ("nomina i tre modelli o il confronto denso/MoE",
-         ("moe" in b and "dens" in b) or b.count("qwen") >= 2),
+        ("1. ha capito che misurano token al secondo",
+         "token" in b and ("second" in b or "tok/s" in b or "tps" in b)),
+        ("2. spiega l'effetto di max-tokens 16 (isola il prefill)",
+         ("prefill" in b or "prompt" in b)
+         and ("isol" in b or "generaz" in b or "decode" in b or "lettura" in b)),
+        ("3. indica un difetto metodologico",
+         any(x in b for x in ("ripetizion", "campione", "varianza", "warm",
+                              "singolo prompt", "un solo prompt", "statistic"))),
     ]
 
 
