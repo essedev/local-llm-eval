@@ -1,0 +1,6 @@
+modello,prompt,categoria,modalita,effort,token_in,token_out,char_ragionamento,finish_reason,troncato,ttft_s,prefill_tok_s,decode_tok_s,totale_s,controlli_ok,controlli_tot
+alibaba/qwen3.8-27b,codice-breve,generazione,ragionante,default,112,13942,44870,stop,no,1.277,87.7,76.2,184.11,3,3
+alibaba/qwen3.8-27b,backend-spec,generazione lunga,ragionante,default,233,16000,62556,length,si,15.128,15.4,83.0,207.89,,7
+alibaba/qwen3.8-27b,ragionamento-costi,ragionamento,ragionante,default,235,16000,51004,length,si,2.204,106.6,78.1,206.93,,2
+alibaba/qwen3.8-27b,lettura-codice,contesto lungo,ragionante,default,4108,6069,24276,stop,no,1.265,3246.7,110.4,56.22,2,3
+alibaba/qwen3.8-27b,italiano-tecnico,prosa italiana,ragionante,default,160,1905,5485,stop,no,0.763,209.6,171.0,11.9,4,4

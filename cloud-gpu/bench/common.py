@@ -65,15 +65,20 @@ def url_base() -> str:
 
 
 def modello(c: httpx.Client, base: str) -> str:
-    """Identifica cosa sta servendo l'endpoint, e verifica che sia davvero vLLM:
-    sul proxy RunPod un 404 vuol dire che i pesi non hanno finito di caricare."""
+    """Identifica cosa sta servendo l'endpoint.
+
+    LLM_MODEL lo fissa a mano, e serve sui gateway: il pod serve un modello solo e
+    /v1/models lo dichiara, mentre Vercel ne elenca 348 e il primo non e' il nostro."""
+    if os.environ.get("LLM_MODEL"):
+        return os.environ["LLM_MODEL"]
     r = c.get(f"{base}/v1/models", timeout=30)
     try:
         return r.json()["data"][0]["id"]
     except Exception:
         raise SystemExit(
             f"Su {base}/v1/models risponde HTTP {r.status_code}: {r.text[:200]}\n"
-            "Se e' 404, vLLM sta ancora caricando i pesi: ../pod.sh log")
+            "Se e' 404, vLLM sta ancora caricando i pesi: ../pod.sh log\n"
+            "Su un gateway, fissa il modello con LLM_MODEL.")
 
 
 def contesto_massimo(c: httpx.Client, base: str) -> int:
@@ -173,7 +178,16 @@ def genera(c: httpx.Client, base: str, mod: str, prompt: str, max_tok: int,
 
 
 def client(timeout: float = 900.0) -> httpx.Client:
-    return httpx.Client(timeout=httpx.Timeout(timeout, connect=30.0))
+    """Client per l'endpoint sotto misura.
+
+    LLM_API_KEY serve per gli endpoint autenticati (OpenRouter, Vercel AI Gateway):
+    sul pod non serve perche' vLLM gira senza --api-key. Cosi' gli stessi bench
+    valgono per una GPU propria e per un gateway, che e' il confronto che interessa."""
+    intestazioni = {"User-Agent": "local-llm-eval-bench"}
+    chiave = os.environ.get("LLM_API_KEY")
+    if chiave:
+        intestazioni["Authorization"] = f"Bearer {chiave}"
+    return httpx.Client(timeout=httpx.Timeout(timeout, connect=30.0), headers=intestazioni)
 
 
 def scrivi_csv(nome: str, intestazione: list[str], righe: list[list]) -> pathlib.Path:

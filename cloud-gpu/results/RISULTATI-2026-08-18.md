@@ -125,6 +125,14 @@ a 131.072 e' un `ValueError` esplicito che dichiara il tetto stimato.
 - **`--limit-mm-per-prompt '{"image":0,"video":0}'`**: Qwen3.8-27B e' un modello
   vision-language e vLLM riserva una encoder cache da 16.384 token anche se non gli si
   mandera' mai un'immagine. Su 32 GB quella riserva decide se il server parte.
+- **`enable_prefix_caching=False` e' della configurazione, non del modello.** vLLM lo
+  disabilita da se' su questo pod (hit rate 0,0% in ogni riga di log) e la spiegazione
+  plausibile era l'attention ibrida, che rende lo stato dei layer Gated DeltaNet non
+  ricostruibile per prefisso. Plausibile e sbagliata: il 2026-08-19 il provider Chutes,
+  via OpenRouter, ha servito **6.272 token su 6.299 da cache** alla seconda chiamata con
+  prefisso identico, portando il costo da 0,0027 a 0,00042 dollari. Quindi il caching su
+  questo modello si puo' fare, e quello che manca qui e' la configurazione del pod, non
+  una possibilita' dell'architettura.
 - **`--kv-cache-dtype fp8` non e' calibrato su questo checkpoint.** vLLM avverte:
   `Using uncalibrated q_scale 1.0 and/or prob_scale 1.0 with fp8 attention. This may
   cause accuracy issues.` Fa risparmiare memoria, ma la qualita' non e' stata verificata
@@ -370,3 +378,72 @@ Sei tentativi di pod prima di uno che partisse, e ognuno ha lasciato un fatto:
 | 6 | in servizio | |
 
 Costo complessivo dei tentativi falliti: circa 0,25 dollari.
+
+## Poi: gli stessi bench contro i gateway, 2026-08-19
+
+I bench parlano OpenAI-compatibile, quindi con una chiave e un `LLM_MODEL` misurano un
+gateway esattamente come misurano il pod. E' il confronto che dice cosa si compra
+affittando una GPU invece di pagare a token.
+
+### Il controllo del ragionamento decide tutto
+
+Qwen3.8-27B con il thinking al livello di default **non converge** sui task di codifica:
+brucia il budget in ragionamento e non produce risposta. Il controllo esiste, ma non
+ovunque.
+
+| endpoint | come si controlla | esito su `codice-breve` |
+|---|---|---|
+| pod vLLM | `reasoning_effort` **e** `enable_thinking: false` | 3.020 token, `stop` |
+| OpenRouter | `reasoning_effort` (`chat_template_kwargs` **ignorato**) | 1.957 token, `stop` |
+| Vercel AI Gateway | **niente**, nemmeno `reasoning.effort: none` | 13.942 token |
+
+Su OpenRouter `reasoning_effort` funziona su **tutti e quattro** i provider: Venice,
+Chutes, AkashML e Io Net hanno chiuso il task con `stop`, fra 2.336 e 2.912 token e
+1.878-2.678 caratteri di ragionamento. Non e' una peculiarita' di un fornitore.
+
+Su Vercel nessuna delle sintassi documentate ha effetto, e `reasoning_options` per questo
+modello e' `null`: la doc mappa `reasoning` esplicitamente solo su OpenAI, Anthropic,
+Google, Groq e SpaceXAI, e per gli altri dichiara *"generic mapping applied"*.
+
+### Vercel: veloce, instabile, senza risposta una volta su due
+
+Decode su dieci run: **mediana 72,6 tok/s**, quindi sopra i 61,3 del pod, ma minimo 20,4
+e massimo 104,7, **spread 127%**. Sul pod lo stesso bench dava spread 0%.
+
+Sulle richieste con ragionamento esteso, **quattro `finish_reason: error` su sette**, con
+lo stream che cade a meta' senza restituire nulla e senza `usage`. E non c'e' una soglia:
+un run e' arrivato a 61.040 caratteri con successo, altri si sono rotti a 49.207 e 57.833.
+Uno si e' interrotto sulla frase `Let's craft final answer elegantly:`, cioe' un istante
+prima di rispondere.
+
+La risposta di Vercel inoltre **non dichiara quale provider ha servito**, mentre
+OpenRouter lo mette nel campo `provider`. Per un banco che confronta run, e' la
+differenza fra un dato attribuibile e uno no.
+
+### Il prompt caching esiste, ma dipende dal fornitore
+
+| provider | input | output | cache read |
+|---|---|---|---|
+| Chutes | **0,40** | **3,00** | **0,04** |
+| Venice | 0,45 | 3,20 | **nessuna** |
+| AkashML | 0,45 | 3,20 | 0,05 (bf16, non quantizzato) |
+| Io Net | 0,44 | 3,15 | 0,25 |
+
+Misurato su Chutes con prefisso identico: **6.272 token su 6.299 da cache** alla seconda
+chiamata, costo da 0,0027 a 0,00042 dollari, cioe' **6,3 volte meno**.
+
+La cache e' del singolo fornitore: se il routing devia, si azzera. Con
+`allow_fallbacks: false` il routing resta dentro la lista dichiarata, ma dentro quella
+lista puo' comunque cambiare, e va registrato chi ha risposto.
+
+### Cosa conviene, alla fine
+
+| | costo per task | quando conviene |
+|---|---|---|
+| OpenRouter, Chutes primo | ~0,008 $ | quasi sempre: controllo pieno, cache, fornitore dichiarato |
+| pod proprio | 0,042 $ a sessione singola, **0,12 $/1M token a 32 sessioni** | batch saturante, contesto oltre i provider, controllo di quantizzazione e MTP |
+| Vercel | ~0,005 $ | carichi tutti input dove la latenza non conta, e non per questo modello |
+
+Il pod resta l'unico posto dove decidi quantizzazione, KV cache, speculative decoding e
+contesto. Il resto del tempo, un gateway con `reasoning_effort` costa un ordine di
+grandezza meno.

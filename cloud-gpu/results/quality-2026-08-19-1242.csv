@@ -1,0 +1,2 @@
+modello,prompt,categoria,modalita,effort,token_in,token_out,char_ragionamento,finish_reason,troncato,ttft_s,prefill_tok_s,decode_tok_s,totale_s,controlli_ok,controlli_tot
+alibaba/qwen3.8-27b,backend-spec,generazione lunga,ragionante,default,0,0,74438,error,no,1.079,,,785.07,1,7

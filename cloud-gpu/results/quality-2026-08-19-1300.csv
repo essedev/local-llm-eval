@@ -1,0 +1,2 @@
+modello,prompt,categoria,modalita,effort,token_in,token_out,char_ragionamento,finish_reason,troncato,ttft_s,prefill_tok_s,decode_tok_s,totale_s,controlli_ok,controlli_tot
+alibaba/qwen3.8-27b,ragionamento-costi,ragionamento,ragionante,default,235,21832,61040,stop,no,0.975,241.0,96.9,226.2,2,2

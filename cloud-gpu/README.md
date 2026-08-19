@@ -158,6 +158,24 @@ Il decode perde l'8,7% passando da 4.800 a 210.000 token di contesto: l'attentio
 tiene. Il costo vero del contesto lungo e' il primo token, che a 210.000 arriva a 94,3
 secondi.
 
+## Gli stessi bench contro un gateway
+
+I bench parlano OpenAI-compatibile e non sanno dove gira il modello: con una chiave e un
+id espliciti misurano OpenRouter o Vercel come misurano il pod.
+
+```bash
+export VLLM_URL="https://openrouter.ai/api/v1" LLM_API_KEY="$OPENROUTER_API_KEY"
+export LLM_MODEL="qwen/qwen3.8-27b"
+cd bench && uv run decode.py --runs 10
+```
+
+`LLM_MODEL` serve perche' un gateway elenca centinaia di modelli su `/v1/models` e il
+primo non e' il nostro; il pod ne serve uno solo e lo dichiara.
+
+Il confronto, in una riga: **OpenRouter costa ~0,008 $ per task e lascia controllare il
+ragionamento, il pod costa 0,042 $ a sessione singola ma 0,12 $/1M token in saturazione.**
+Il dettaglio e i numeri sono in `results/RISULTATI-2026-08-18.md`.
+
 ## Gotcha
 
 - **`spegni` termina, non ferma.** Su RunPod `stop` lascia il container disk, che continua
@@ -195,6 +213,10 @@ secondi.
   ~112.000 token contro i 262.144 dichiarati dal model card; su 48 GB i 262.144 partono
   davvero. Il numero da guardare non e' il model card, e' `gpu_worker.py` nel log, che
   stampa quanta KV cache resta dopo pesi, attivazioni e CUDA graph.
+- **Il thinking di Qwen3.8-27B non si spegne sui gateway.** Su OpenRouter
+  `chat_template_kwargs` viene ignorato e funziona solo `reasoning_effort`; su Vercel non
+  funziona niente, nemmeno `reasoning.effort: "none"`. Solo sul pod `enable_thinking:
+  false` ha effetto. Senza controllo il modello non converge sui task brevi.
 - **La shell qui e' zsh, non bash.** Una stringa di flag in variabile non si spezza in
   argomenti (`uv run quality.py $cfg` passa un argomento solo), e il bench non fallisce:
   prosegue coi default. Si usano argomenti espliciti o un array.

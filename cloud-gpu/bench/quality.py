@@ -89,8 +89,12 @@ def main() -> None:
 
             esiti = controlli(r["testo"])
             passati = sum(1 for _, ok in esiti if ok)
-            # Troncato prima di rispondere: la riga misura il budget, non la qualita'.
-            troncato = r["finish"] == "length" and not r["testo"].strip()
+            # Due modi di non avere una risposta che NON sono una risposta sbagliata:
+            #   length  il budget e' finito dentro il ragionamento
+            #   error   lo stream si e' rotto (visto sul gateway Vercel con
+            #           max_tokens alti: la connessione cade a meta' ragionamento)
+            # In entrambi i casi la riga misura l'infrastruttura, non il modello.
+            troncato = r["finish"] in ("length", "error") and not r["testo"].strip()
             tok_rag = len(r["ragionamento"])
             # ttft e decode restano None quando il modello non emette un solo delta
             # di testo: succede davvero, ed e' un dato, non un caso da far esplodere.
@@ -102,8 +106,10 @@ def main() -> None:
                 print(f"{'':20} {'':11} budget esaurito nel ragionamento: "
                       f"{r['token_out']} token, zero risposta")
             if troncato:
-                print(f"{'':20} {'':11} TRONCATO nel ragionamento dopo {r['token_out']} "
-                      f"token: escluso dal punteggio, rilancia con --budget piu' alto")
+                causa = ("stream interrotto" if r["finish"] == "error"
+                         else f"budget finito dopo {r['token_out']} token")
+                print(f"{'':20} {'':11} SENZA RISPOSTA ({r['finish']}): {causa}, "
+                      f"{tok_rag} char di ragionamento. Escluso dal punteggio")
             else:
                 for nome, ok in esiti:
                     if not ok:
