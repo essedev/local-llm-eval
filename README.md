@@ -55,7 +55,7 @@ Il 2026-05-26 abbiamo deciso di rifare l'esperimento da zero con una metodologia
 
 **Software**:
 - Apple MLX: `mlx_lm.server` 0.31.x (`pip install -U mlx-lm`)
-- Agent: `@earendil-works/pi-coding-agent` 0.75.5 (`pnpm install -g @earendil-works/pi-coding-agent`) — versione attiva del namespace precedentemente `@mariozechner/`
+- Agent: `@earendil-works/pi-coding-agent` 0.84.2 (`pnpm install -g @earendil-works/pi-coding-agent`), namespace attivo del precedente `@mariozechner/`. I round 1-5 sono girati su versioni diverse (0.73.1, 0.75.x, 0.80.10) e la versione non era registrata: da qui in avanti `METRICS.md` la scrive a ogni run.
 - OpenRouter API key in env: `export OPENROUTER_API_KEY=sk-or-...`
 
 **Modelli locali usati** (4-bit MLX, da LM Studio o HF):

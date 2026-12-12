@@ -28,7 +28,7 @@ In questo round le due modalità ricevono **identico contenuto informativo**, in
 
 - Hardware: MacBook Pro M5 32 GB, `wired_limit_mb=28000`
 - Inference locale: `mlx_lm.server` 0.31.x
-- Agent: `@earendil-works/pi-coding-agent` 0.75.5 (versione attiva del namespace precedentemente `@mariozechner/`)
+- Agent: `@earendil-works/pi-coding-agent` 0.84.2, registrata in `METRICS.md` a ogni run
 - Provider cloud: OpenRouter via `--provider openrouter`
 
 ### 3.2 Modelli (10 totali)

@@ -194,7 +194,7 @@ run_monolithic() {
     --no-skills --no-extensions --no-prompt-templates --no-context-files \
     --append-system-prompt "@$SPEC_PATH" \
     --mode json --session-dir "$session_dir" \
-    "$MONOLITHIC_PROMPT" > "$sb/turn-mono.jsonl" 2> "$sb/turn-mono.stderr"
+    "$MONOLITHIC_PROMPT" </dev/null > "$sb/turn-mono.jsonl" 2> "$sb/turn-mono.stderr"
   local pi_exit=$?
   local t_end=$(date +%s)
   local elapsed=$((t_end - t_start))
@@ -205,6 +205,7 @@ run_monolithic() {
 # Metrics for $slug - monolithic
 
 - Modello: $model_id
+- Harness: pi $(pi --version 2>/dev/null || echo sconosciuta)
 - Chat args: ${chat_args:-none}
 - Pi exit: $pi_exit
 - Wall clock: ${elapsed}s ($((elapsed / 60)) min)
@@ -248,7 +249,7 @@ run_roadmap() {
       --no-skills --no-extensions --no-prompt-templates --no-context-files \
       --append-system-prompt "@$SPEC_PATH" \
       --mode json --session-dir "$session_dir" \
-      "$prompt" > "$sb/turn-${n}.jsonl" 2> "$sb/turn-${n}.stderr"
+      "$prompt" </dev/null > "$sb/turn-${n}.jsonl" 2> "$sb/turn-${n}.stderr"
     local pi_exit=$?
     local t_end=$(date +%s)
     local elapsed=$((t_end - t_start))
@@ -268,6 +269,7 @@ run_roadmap() {
 # Metrics for $slug - roadmap (6 task)
 
 - Modello: $model_id
+- Harness: pi $(pi --version 2>/dev/null || echo sconosciuta)
 - Chat args: ${chat_args:-none}
 - Wall clock totale: ${total_elapsed}s ($((total_elapsed / 60)) min)
 - File generati: $files
