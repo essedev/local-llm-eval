@@ -27,6 +27,8 @@ Il batch è sequenziale per forza: ogni modello carica e scarica `mlx_lm.server`
 - `wired_limit_mb=28000` deve essere attivo (`/usr/sbin/sysctl iogpu.wired_limit_mb`), altrimenti la memory pressure falsa ogni misura di throughput.
 - **GLM-4.7-Flash e Qwen3.6-35B vogliono `--chat-template-args '{"enable_thinking":false}'`**, altrimenti bruciano token in reasoning e i tempi non sono confrontabili.
 - **Per le run cloud** va rimosso `quantizations: ["fp8","bf16","fp16"]` da `~/.pi/agent/models.json`, altrimenti i modelli closed-source rispondono `404 No endpoints found`.
+- **Il sampling va fissato nel `models.json`, non lasciato al server.** `samplingParams` esiste da pi 0.84 e finisce verbatim nel body; su 0.80 il campo veniva ignorato in silenzio. I default di vLLM e di `mlx_lm.server` non coincidono, quindi senza fissarlo il confronto fra macchine misura due configurazioni.
+- **`enable_thinking: false` non passa da `compat.chatTemplateKwargs`** quando il modello ha `reasoning: false`: pi salta la logica del thinking e non manda niente, mentre il chat template di Qwen3.8 lo ha acceso di suo. Va messo dentro `samplingParams` come `chat_template_kwargs`.
 - **GPT-5.5 ha un content filter aggressivo**: "procedi senza chiedere conferme" nel prompt fa scattare `finish_reason=content_filter`. Documentato, non aggirato.
 - I `turn-*.jsonl` pesano fino a 50 MB l'uno ma comprimono al ~1%: non gzipparli, git li impacchetta meglio da solo.
 

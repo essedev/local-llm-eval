@@ -66,3 +66,8 @@ uv.lock
 
 # Prompt temporaneo generato da scripts/bench-prefill.sh
 throughput/.prefill-prompt.txt
+
+# Profilo pi generato da cloud-gpu/pod.sh: contiene il POD_ID del pod di turno,
+# vive quanto il pod. Il generatore (cloud-gpu/pi-profilo.py) e' versionato, il
+# file no: quando si lancia una run, si copia nella sandbox come snapshot.
+cloud-gpu/pi-profilo/
