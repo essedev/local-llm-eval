@@ -43,7 +43,11 @@ Il batch è sequenziale per forza: ogni modello carica e scarica `mlx_lm.server`
 
 | Dove | Cosa |
 |---|---|
-| `docs/PLAN.md` | Metodo del round in corso: domanda di ricerca, ipotesi, modelli, esecuzione |
+| `docs/PLAN.md` | Metodo del round 5 (booktrack): domanda di ricerca, ipotesi, modelli, esecuzione |
+| `docs/PLAN-knowledge-access.md` | Piano del round successivo, accesso alla conoscenza per un modello piccolo |
+| `throughput/` | Misure di decode, prefill e MTP sull'M5; gli script stanno in `scripts/bench-*.sh` |
+| `cloud-gpu/README.md` | Qwen3.8-27B su GPU affittata: `pod.sh` per creare e chiudere il pod, i bench in `bench/` |
+| `hardware-locale/README.md` | GPU usate da comprare: prezzi, misure di terzi, verifiche aperte |
 | `docs/SPEC.md` | Contratto del task booktrack, iniettato come `--append-system-prompt` |
 | `HISTORY.md` | Cronologia dei round 1-4 con i findings e gli errori di setup |
 | `README.md` | Perimetro di validità, risultati, limiti |

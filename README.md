@@ -1,6 +1,6 @@
 # local-llm-eval
 
-Esperimenti sul **coding agentico locale su MacBook Pro M5 32 GB**, con confronto contro modelli cloud via OpenRouter. Quattro round di test storici (19/05 → 26/05 2026, archiviati) più un round 5 in corso con metodologia ripulita. Task standard: `booktrack`, FastAPI + SQLite backend, React + Vite frontend, CRUD libri con status.
+Esperimenti sul **coding agentico locale su MacBook Pro M5 32 GB**, con confronto contro modelli cloud via OpenRouter. Quattro round di test storici (19/05 → 26/05 2026, archiviati) più un round 5 con metodologia ripulita, avviato e fermo allo smoke run. Ad agosto 2026 il repo si è allargato alla velocità: throughput sul portatile, Qwen3.8-27B su GPU affittata, costo di una scheda usata. Task standard: `booktrack`, FastAPI + SQLite backend, React + Vite frontend, CRUD libri con status.
 
 Setup, log turn-per-turn, codice generato, scoring manuale e dati di costo per ogni run sono nel repo.
 
@@ -37,9 +37,21 @@ La maggior parte delle celle è N=1 (varianza misurata solo su 2 modelli), un so
 
 Il 2026-05-26 abbiamo deciso di rifare l'esperimento da zero con una metodologia ripulita (i 4 round precedenti avevano confronti monolithic vs roadmap sbilanciati e una serie di bug ricorrenti che il setup non vincolava). I materiali storici sono archiviati ma consultabili come baseline.
 
+**Dove si è fermato (ultimo lavoro: 2026-08-22).**
+
+- **Round 5 booktrack**: fatto solo lo smoke run su `qwen3_coder_30b` (monolithic + roadmap, in `round-5-2026-05-26/`). Mancano il batch sugli altri 3 modelli locali, lo scoring e la fase cloud, il cui orchestratore non è scritto. Le conclusioni pubblicate restano quelle dei round 3-4.
+- **Throughput locale** (`throughput/`, 2026-08-17): Qwen3.8-27B denso fa 8,0 tok/s di decode sull'M5, 11,75 con MTP da un fork non rilasciato di mlx-lm; i MoE da 30-35B fanno 40-60 tok/s.
+- **GPU affittata** (`cloud-gpu/`, 2026-08-18/19): lo stesso Qwen3.8-27B su vLLM fa 61,3 tok/s su RTX 5090 a 0,69 $/h e 47,2 su RTX PRO 5000 48 GB, che però regge 262K di contesto. Confrontato anche con OpenRouter e Vercel AI Gateway.
+- **Hardware usato** (`hardware-locale/`, 2026-08-22): ricerca di mercato, nessuna scheda comprata o misurata. Nessuna si ripaga con l'inferenza; la leva vera è un MoE al posto del denso. Restano quattro verifiche aperte in fondo al file, prima fra tutte se il MoE regge booktrack.
+- **Round sull'accesso alla conoscenza** ([`docs/PLAN-knowledge-access.md`](./docs/PLAN-knowledge-access.md), 2026-08-21): piano scritto, non eseguito.
+
 | Da dove partire | Vai a |
 |---|---|
-| Piano operativo del round 5 (in corso) | [`docs/PLAN.md`](./docs/PLAN.md) |
+| Piano operativo del round 5 (fermo allo smoke run) | [`docs/PLAN.md`](./docs/PLAN.md) |
+| Piano del round successivo, accesso alla conoscenza (non eseguito) | [`docs/PLAN-knowledge-access.md`](./docs/PLAN-knowledge-access.md) |
+| Velocità di decode, prefill e MTP sull'M5 | [`throughput/`](./throughput/) |
+| Qwen3.8-27B su GPU affittata a ore (RunPod + vLLM) | [`cloud-gpu/README.md`](./cloud-gpu/README.md) |
+| Comprare una GPU usata invece di affittarla | [`hardware-locale/README.md`](./hardware-locale/README.md) |
 | Contratto del task booktrack (`--append-system-prompt` per ogni run) | [`docs/SPEC.md`](./docs/SPEC.md) |
 | Cronologia di tutti i round (1-4 archiviati, 5 avviato) | [`HISTORY.md`](./HISTORY.md) |
 | Materiali archiviati (sandbox, scoring, script storici) | [`_archive/round-1-to-4-2026-05-19-to-25/`](./_archive/round-1-to-4-2026-05-19-to-25/) |
