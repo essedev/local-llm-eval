@@ -71,3 +71,7 @@ throughput/.prefill-prompt.txt
 # vive quanto il pod. Il generatore (cloud-gpu/pi-profilo.py) e' versionato, il
 # file no: quando si lancia una run, si copia nella sandbox come snapshot.
 cloud-gpu/pi-profilo/
+
+# Snapshot e log del browser scritti dal server MCP di Playwright durante le
+# ricerche web (es. i prezzi di hardware-locale/): output dello strumento, non dati.
+.playwright-mcp/
